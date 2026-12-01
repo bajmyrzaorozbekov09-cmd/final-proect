@@ -111,7 +111,7 @@ const clearPoseSkeleton = (canvas) => {
 
 const getJointAngle = (landmarks, jointIndices) => {
   const [a, b, c] = jointIndices.map((index) => landmarks[index])
-  if ([a, b, c].some((point) => !point || (point.visibility ?? 1) < 0.45)) return null
+  if ([a, b, c].some((point) => !point || (point.visibility ?? 1) < 0.65)) return null
 
   const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x)
   const degrees = Math.abs((radians * 180) / Math.PI) % 360
@@ -206,6 +206,7 @@ function GameDialog({ mode, onClose, onReward }) {
   const lastPoseAtRef = useRef(0)
   const plankTimeRef = useRef(0)
   const repetitionsRef = useRef(0)
+  const smoothedAngleRef = useRef(null)   // EMA-сглаженный угол
   const audioContextRef = useRef(null)
 
   const playRepSound = useCallback(() => {
@@ -348,19 +349,26 @@ function GameDialog({ mode, onClose, onReward }) {
           }
 
           if (exercise.id !== 'plank' && angle !== null) {
+            // EMA сглаживание: α=0.35 — быстрые скачки от тряски телефона отфильтруются
+            const alpha = 0.35
+            smoothedAngleRef.current = smoothedAngleRef.current === null
+              ? angle
+              : alpha * angle + (1 - alpha) * smoothedAngleRef.current
+            const smoothed = smoothedAngleRef.current
+
             const thresholds = exercise.id === 'squats'
               ? { down: 110, up: 155 }
               : exercise.id === 'abs'
                 ? { down: 120, up: 155 }
                 : { down: 110, up: 155 }
-            // 'idle' — ждём первого чёткого опускания ниже нижнего порога
-            if (angle <= thresholds.down) {
+
+            if (smoothed <= thresholds.down) {
               movementPhaseRef.current = 'down'
             }
             if (
-              angle >= thresholds.up
+              smoothed >= thresholds.up
               && movementPhaseRef.current === 'down'
-              && now - lastRepAtRef.current >= 700
+              && now - lastRepAtRef.current >= 1000
             ) {
               movementPhaseRef.current = 'up'
               lastRepAtRef.current = now
@@ -441,6 +449,7 @@ function GameDialog({ mode, onClose, onReward }) {
     lastRepAtRef.current = 0
     lastPoseAtRef.current = 0
     plankTimeRef.current = 0
+    smoothedAngleRef.current = null
 
     setIsRecording(true)
     setStarting(false)

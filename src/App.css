@@ -1163,10 +1163,10 @@
 }
 .exercise-fullscreen .exercise-counter {
   color: #fff;
-  font-size: 52px;
-  font-weight: 900;
+  font-size: 32px;
+  font-weight: 800;
   line-height: 1;
-  text-shadow: 0 2px 12px rgba(0,0,0,.7);
+  text-shadow: 0 2px 10px rgba(0,0,0,.7);
 }
 
 /* Закрыть */
