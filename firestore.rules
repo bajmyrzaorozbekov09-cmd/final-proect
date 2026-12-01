@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /players/{playerId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == playerId;
+      }
+
+      function validCreate() {
+        let d = request.resource.data;
+        return d.uid == playerId
+          && d.displayName is string
+          && d.displayName.size() > 0
+          && d.displayName.size() <= 50
+          && d.photoURL is string
+          && d.xp == 0
+          && d.wins == 0
+          && d.losses == 0;
+      }
+
+      function validStatsUpdate() {
+        let d = request.resource.data;
+        let cur = resource.data;
+        return d.diff(cur).affectedKeys().hasOnly(['xp','wins','losses','updatedAt'])
+          && d.xp >= cur.xp
+          && d.xp <= cur.xp + 100
+          && d.xp <= 10000000
+          && d.wins >= cur.wins
+          && d.wins <= cur.wins + 1
+          && d.losses >= cur.losses
+          && d.losses <= cur.losses + 1;
+      }
+
+      function validProfileUpdate() {
+        let d = request.resource.data;
+        let cur = resource.data;
+        return d.diff(cur).affectedKeys().hasOnly(['displayName','photoURL','updatedAt'])
+          && d.displayName is string
+          && d.displayName.size() > 0
+          && d.displayName.size() <= 50
+          && d.photoURL is string;
+      }
+
+      allow read: if request.auth != null;
+      allow create: if isOwner() && validCreate();
+      allow update: if isOwner() && (validStatsUpdate() || validProfileUpdate());
+      allow delete: if false;
+    }
+
+    match /gameModes/{modeId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    match /adminAudit/{entryId} {
+      allow read, write: if false;
+    }
+  }
+}
