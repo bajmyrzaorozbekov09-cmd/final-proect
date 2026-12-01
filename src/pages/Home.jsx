@@ -447,52 +447,78 @@ function GameDialog({ mode, onClose, onReward }) {
   }
 
   return (
-    <div className="game-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <section className="game-dialog exercise-dialog" role="dialog" aria-modal="true" aria-labelledby="game-title">
-        <button className="game-close" type="button" onClick={onClose} aria-label={t('Закрыть состязание')}>×</button>
-        <span className="game-eyebrow">{t('NEXUS FITNESS · ТРЕНИРОВКА')}</span>
-        <h2 id="game-title">{exercise.title}</h2>
-        <div className="exercise-camera">
-          <video ref={videoRef} autoPlay muted playsInline />
-          <canvas ref={skeletonCanvasRef} className="pose-skeleton-overlay" aria-hidden="true" />
+    <div className="exercise-fullscreen" role="dialog" aria-modal="true" aria-labelledby="game-title">
+      {/* Видео на весь экран */}
+      <video ref={videoRef} autoPlay muted playsInline />
+      <canvas ref={skeletonCanvasRef} className="pose-skeleton-overlay" aria-hidden="true" />
+
+      {/* Верхняя панель */}
+      <div className="exercise-fs-top">
+        <div className="exercise-fs-top-left">
+          <span className="exercise-fs-title">{exercise.title}</span>
           {isRecording && (
             <>
-              <span className="recording-badge">● {t('ИДЁТ ЗАПИСЬ')} · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
-              <span className="exercise-counter">{exercise.id === 'plank' ? `${repetitions} ${t('секунд')}` : `${repetitions} ${t('повторений')}`}</span>
-              <span className="tracking-status">{trackingStatus}</span>
+              <span className="recording-badge">● {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+              <span className="exercise-counter">
+                {exercise.id === 'plank'
+                  ? `${repetitions} ${t('секунд')}`
+                  : `${repetitions} ${t('повторений')}`}
+              </span>
             </>
           )}
-          {!isRecording && !cameraError && cameraReady && <span className="camera-hint">{t('Камера готова')}</span>}
-          {!isRecording && !cameraError && !cameraReady && <span className="camera-hint">{t('Включение камеры...')}</span>}
-          {cameraError && <span className="camera-error">{t(cameraError)}</span>}
-          {!isRecording && trackingStatus && <span className="camera-error">{trackingStatus}</span>}
+          {!isRecording && (
+            <span className="exercise-fs-opponent">
+              {t('Соперник:')} <b>{exercise.opponent}</b> {t(exercise.unit)}
+            </span>
+          )}
         </div>
-        <div className="exercise-details">
-          <p>{t('Соперник:')} <b>{exercise.opponent}</b> {t(exercise.unit)}</p>
-          <strong>{t('Раунд:')} 30 {t('секунд')}</strong>
+        <button className="exercise-fs-close" type="button" onClick={onClose} aria-label={t('Закрыть')}>×</button>
+      </div>
+
+      {/* Статус камеры */}
+      {!isRecording && !cameraError && !cameraReady && (
+        <div className="exercise-fs-status">{t('Включение камеры...')}</div>
+      )}
+      {cameraError && <div className="exercise-fs-status error">{t(cameraError)}</div>}
+      {isRecording && trackingStatus && (
+        <div className="exercise-fs-tracking">{trackingStatus}</div>
+      )}
+
+      {/* Результат */}
+      {rewarded && (
+        <div className={`exercise-fs-result ${repetitions >= exercise.opponent ? 'correct' : 'incorrect'}`}>
+          <strong>{repetitions >= exercise.opponent ? t('Ты победил соперника!') : t('Соперник оказался сильнее')}</strong>
+          <p>{exercise.id === 'plank'
+            ? t('Твой результат: {count} секунд').replace('{count}', repetitions)
+            : t('Твой результат: {count} повторений').replace('{count}', repetitions)}</p>
         </div>
+      )}
+      {savingResult && <div className="exercise-fs-status">{t('Сохранение...')}</div>}
+      {saveError && <div className="exercise-fs-status error">{saveError}</div>}
+
+      {/* Нижняя кнопка */}
+      <div className="exercise-fs-bottom">
         {!isRecording ? (
-          <button className="exercise-complete" type="button" onClick={startRecording} disabled={starting || !cameraReady}>
-            {starting ? t('Загрузка автоматического подсчёта...') : !cameraReady ? t('Включение камеры...') : rewarded ? t('Начать заново') : t('Начать соревновательный раунд')}
+          <button
+            className="exercise-fs-btn"
+            type="button"
+            onClick={startRecording}
+            disabled={starting || !cameraReady}
+          >
+            {starting
+              ? t('Загрузка...')
+              : !cameraReady
+                ? t('Включение камеры...')
+                : rewarded
+                  ? t('Начать заново')
+                  : t('Начать')}
           </button>
         ) : (
-          <button className="exercise-complete stop-recording" type="button" onClick={finishRecording}>
-            {t('Завершить раунд')}
+          <button className="exercise-fs-btn stop" type="button" onClick={finishRecording}>
+            {t('Завершить')}
           </button>
         )}
-        {savingResult && <p className="auth-error" style={{ color: '#9b70ff' }}>{t('Подождите...')}</p>}
-        {saveError && <p className="auth-error" role="alert">{saveError}</p>}
-        {rewarded && (
-          <div className={`game-result ${repetitions >= exercise.opponent ? 'correct' : 'incorrect'}`} role="status">
-            <strong>{repetitions >= exercise.opponent ? t('Ты победил соперника!') : t('Соперник оказался сильнее')}</strong>
-            <p>{exercise.id === 'plank'
-              ? t('Твой результат: {count} секунд').replace('{count}', repetitions)
-              : t('Твой результат: {count} повторений').replace('{count}', repetitions)}</p>
-          </div>
-        )}
-      </section>
+      </div>
     </div>
   )
 }
