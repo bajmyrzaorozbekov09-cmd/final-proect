@@ -1062,6 +1062,7 @@
   .dashboard { padding: 10px; gap: 10px; }
   .hero-and-profile { grid-template-columns: 1fr; }
   .profile-card { height: auto; }
+  .profile-card .streak { display: none; }
   .modes-grid { grid-template-columns: repeat(2, 1fr); }
   .lower-grid { grid-template-columns: 1fr; }
   .dashboard-side { grid-template-columns: 1fr; }
