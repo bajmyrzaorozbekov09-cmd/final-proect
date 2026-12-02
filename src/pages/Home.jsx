@@ -5,7 +5,6 @@ import {
   Crown,
   Dumbbell,
   Flame,
-  Gamepad2,
   Gift,
   PersonStanding,
   ShieldCheck,
@@ -152,7 +151,7 @@ function ProfileCard({ profile, rank }) {
   )
 }
 
-function Hero({ onStart }) {
+function Hero() {
   const { t } = useLanguage()
   return (
     <section className="hero-panel">
@@ -161,7 +160,6 @@ function Hero({ onStart }) {
         <div className="status"><i /> {t('Онлайн соревнования')}</div>
         <h1>NEXUS<br /><em>BATTLE</em></h1>
         <p>{t('Покажи свои навыки')}<br />{t('и стань лучшим в рейтинге!')}</p>
-        <button className="primary-button" type="button" onClick={onStart}><Gamepad2 size={19} /> {t('Начать состязание')} <ChevronRight size={19} /></button>
       </div>
       <div className="hero-character" aria-hidden="true"><div className="character-glow" /><Crown /><div className="sword" /></div>
     </section>
@@ -784,10 +782,17 @@ function Home() {
   return (
     <div className="dashboard">
       <div className="dashboard-main">
-        <div className="hero-and-profile"><Hero onStart={startCompetition} /><ProfileCard profile={profile} rank={rank || null} /></div>
+        <div className="hero-and-profile"><Hero /><ProfileCard profile={profile} rank={rank || null} /></div>
         <section className="modes-section">
           <div className="section-heading"><h2><Dumbbell /> {t('Тренировки')}</h2><button type="button" onClick={showAllModes}>{t('Все тренировки')} <ChevronRight /></button></div>
-          {selectedMode && <p className="selected-mode">{t('Выбран режим: {mode}').replace('{mode}', modes.find((mode) => mode.id === selectedMode)?.title || '')}</p>}
+          {selectedMode && (
+            <div className="selected-mode-row">
+              <p className="selected-mode">{t('Выбран режим: {mode}').replace('{mode}', modes.find((mode) => mode.id === selectedMode)?.title || '')}</p>
+              <button className="selected-mode-start" type="button" onClick={startCompetition}>
+                {t('Начать тренировку')} <ChevronRight />
+              </button>
+            </div>
+          )}
           <div className="modes-grid">
             {modes.map((mode) => (
               <ModeCard

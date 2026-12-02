@@ -463,7 +463,24 @@
   cursor: pointer;
 }
 .section-heading button svg, .panel-heading button svg { width: 14px; }
-.selected-mode { margin: 4px 0 8px; color: var(--theme-accent); font-size: 12px; }
+.selected-mode-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 8px; }
+.selected-mode { margin: 0; color: var(--theme-accent); font-size: 12px; }
+.selected-mode-start {
+  min-height: 30px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  color: #fff;
+  background: var(--theme-accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.selected-mode-start:hover { background: var(--theme-accent-hover); }
+.selected-mode-start svg { width: 14px; height: 14px; }
 
 .modes-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .mode-card {
