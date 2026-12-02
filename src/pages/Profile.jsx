@@ -13,7 +13,7 @@ import { useLanguage } from '../useLanguage'
 
 function Profile() {
   const { t } = useLanguage()
-  const { user, updateDisplayName, playerSyncError } = useAuth()
+  const { user, updateDisplayName, updatePhotoURL, playerSyncError } = useAuth()
   const accountName = user.displayName || user.email?.split('@')[0] || t('Игрок')
   const [name, setName] = useState(accountName)
   const [draftName, setDraftName] = useState(name)
@@ -23,6 +23,14 @@ function Profile() {
   const [players, setPlayers] = useState([])
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [photoSaved, setPhotoSaved] = useState(false)
+  const [photoURLDraft, setPhotoURLDraft] = useState(user.photoURL || '')
+  const [savingPhotoURL, setSavingPhotoURL] = useState(false)
+  const [editingPhotoURL, setEditingPhotoURL] = useState(false)
+
+  useEffect(() => {
+    setPhotoURLDraft(user.photoURL || '')
+  }, [user.photoURL])
 
   useEffect(() => subscribeToPlayerProfile(user.uid, setProfile, (error) => {
     console.error('Firestore player profile subscription failed:', error)
@@ -64,6 +72,34 @@ function Profile() {
     }
   }
 
+  const savePhotoURL = async (event) => {
+    event.preventDefault()
+    const photoURL = photoURLDraft.trim()
+    if (!photoURL) return
+
+    try {
+      const parsedURL = new URL(photoURL)
+      if (!['http:', 'https:'].includes(parsedURL.protocol)) {
+        throw new Error('Invalid profile photo URL protocol.')
+      }
+      if (parsedURL.href.length > 2048) {
+        throw new Error('Profile photo URL is too long.')
+      }
+
+      setSavingPhotoURL(true)
+      setSaveError('')
+      setPhotoSaved(false)
+      await updatePhotoURL(parsedURL.href)
+      setEditingPhotoURL(false)
+      setPhotoSaved(true)
+    } catch (error) {
+      console.error('Firebase profile photo URL update failed:', error)
+      setSaveError(t('Введите прямую ссылку на изображение (http или https).'))
+    } finally {
+      setSavingPhotoURL(false)
+    }
+  }
+
   return (
     <section className="content-page">
       <PageHeader eyebrow={t('ТВОЯ ИГРОВАЯ КАРТОЧКА')} title={t('Профиль')} description={t('Посмотри прогресс и настрой отображаемое имя.')} />
@@ -99,6 +135,51 @@ function Profile() {
               {saved && <span className="saved-note" role="status">{t('Имя профиля сохранено')}</span>}
             </>
           )}
+          {editingPhotoURL ? (
+            <form className="profile-photo-url-form" onSubmit={savePhotoURL}>
+              <label htmlFor="profile-photo-url">{t('Ссылка на фото профиля')}</label>
+              <input
+                id="profile-photo-url"
+                type="url"
+                value={photoURLDraft}
+                maxLength={2048}
+                placeholder="https://example.com/photo.jpg"
+                onChange={(event) => {
+                  setPhotoURLDraft(event.target.value)
+                  setSaveError('')
+                  setPhotoSaved(false)
+                }}
+                autoFocus
+              />
+              <button type="submit" disabled={savingPhotoURL}>
+                {t(savingPhotoURL ? 'Подождите...' : 'Сохранить')}
+              </button>
+              <button
+                type="button"
+                className="subtle-button"
+                onClick={() => {
+                  setEditingPhotoURL(false)
+                  setPhotoURLDraft(user.photoURL || '')
+                  setSaveError('')
+                }}
+              >
+                {t('Отмена')}
+              </button>
+            </form>
+          ) : (
+            <button
+              className="subtle-button profile-photo-url-button"
+              type="button"
+              onClick={() => {
+                setEditingPhotoURL(true)
+                setSaveError('')
+                setPhotoSaved(false)
+              }}
+            >
+              {t('Указать ссылку')}
+            </button>
+          )}
+          {photoSaved && <span className="saved-note" role="status">{t('Фото профиля обновлено')}</span>}
           {saveError && <p className="auth-error" role="alert">{saveError}</p>}
           {playerSyncError && <p className="auth-error" role="alert">{t('Не удалось сохранить профиль в Firebase. Проверьте правила Firestore.')}</p>}
         </div>

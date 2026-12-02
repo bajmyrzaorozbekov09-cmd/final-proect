@@ -7,6 +7,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  where,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { demoPlayers } from './demo-players'
@@ -103,4 +104,53 @@ export function recordPlayerReward(uid, amount, outcome = null) {
       updatedAt: serverTimestamp(),
     })
   })
+}
+
+export function recordMatch(uid, { exerciseTitle, outcome, xpEarned }) {
+  if (!Number.isInteger(xpEarned) || xpEarned < 1 || xpEarned > 100) {
+    return Promise.reject(new Error('Match reward must be an integer between 1 and 100.'))
+  }
+  if (outcome !== 'win' && outcome !== 'loss') {
+    return Promise.reject(new Error('Match result must be win or loss.'))
+  }
+
+  const playerRef = doc(db, 'players', uid)
+  const matchRef = doc(collection(db, 'matches'))
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(playerRef)
+    if (!snapshot.exists()) throw new Error('Player profile does not exist in Firestore.')
+
+    const profile = snapshot.data()
+    if (!Number.isInteger(profile.xp) || !Number.isInteger(profile.wins) || !Number.isInteger(profile.losses)) {
+      throw new Error('Player profile has invalid leaderboard statistics.')
+    }
+
+    transaction.update(playerRef, {
+      xp: profile.xp + xpEarned,
+      wins: profile.wins + (outcome === 'win' ? 1 : 0),
+      losses: profile.losses + (outcome === 'loss' ? 1 : 0),
+      updatedAt: serverTimestamp(),
+    })
+    transaction.set(matchRef, {
+      uid,
+      exerciseTitle,
+      outcome,
+      xpEarned,
+      createdAt: serverTimestamp(),
+    })
+  })
+}
+
+export function subscribeToRecentMatches(uid, onChange, onError) {
+  const q = query(
+    collection(db, 'matches'),
+    where('uid', '==', uid),
+  )
+  return onSnapshot(q, (snapshot) => {
+    const matches = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+    matches.sort((left, right) => (
+      (right.createdAt?.toMillis?.() ?? 0) - (left.createdAt?.toMillis?.() ?? 0)
+    ))
+    onChange(matches)
+  }, onError)
 }

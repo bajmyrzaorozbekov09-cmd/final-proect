@@ -22,17 +22,14 @@ import {
   getPlayerLevel,
   getVisibleLeaderboard,
   recordPlayerReward,
+  recordMatch,
   subscribeToLeaderboard,
   subscribeToPlayerProfile,
+  subscribeToRecentMatches,
 } from '../player-data'
 import { useLanguage } from '../useLanguage'
 
 const modeIcons = { Dumbbell, PersonStanding, Activity }
-
-const extraMatches = [
-  { result: 'Победа', opponent: 'NexusMaster', exp: '+45 EXP', time: '20 мин назад', win: true },
-  { result: 'Поражение', opponent: 'PixelLegend', exp: '+10 EXP', time: '35 мин назад', win: false },
-]
 
 const extraAchievements = [
   { title: 'Мастер', type: 'pink', icon: Zap, count: '×3' },
@@ -111,7 +108,7 @@ const clearPoseSkeleton = (canvas) => {
 
 const getJointAngle = (landmarks, jointIndices) => {
   const [a, b, c] = jointIndices.map((index) => landmarks[index])
-  if ([a, b, c].some((point) => !point || (point.visibility ?? 1) < 0.65)) return null
+  if ([a, b, c].some((point) => !point || (point.visibility ?? 1) < 0.5)) return null
 
   const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x)
   const degrees = Math.abs((radians * 180) / Math.PI) % 360
@@ -194,7 +191,7 @@ function ModeCard({ mode, selected, onSelect }) {
   )
 }
 
-function GameDialog({ mode, onClose, onReward }) {
+function GameDialog({ mode, onClose, onSaveResult }) {
   const { t } = useLanguage()
   const exercise = mode
   const videoRef = useRef(null)
@@ -209,30 +206,39 @@ function GameDialog({ mode, onClose, onReward }) {
   const smoothedAngleRef = useRef(null)   // EMA-сглаженный угол
   const audioContextRef = useRef(null)
 
-  const playRepSound = useCallback(() => {
+  const playRepSound = useCallback((count) => {
     try {
+      // Произносим число вслух
+      if (window.speechSynthesis) {
+        window.speechSynthesis.cancel()
+        const utter = new window.SpeechSynthesisUtterance(String(count))
+        utter.lang = 'ru-RU'
+        utter.rate = 1.1
+        utter.pitch = 1
+        utter.volume = 1
+        window.speechSynthesis.speak(utter)
+        return
+      }
+
+      // Fallback — короткий бип если речь недоступна
       if (!audioContextRef.current) {
         audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)()
       }
       const ctx = audioContextRef.current
       if (ctx.state === 'suspended') ctx.resume()
-
       const oscillator = ctx.createOscillator()
       const gainNode = ctx.createGain()
       oscillator.connect(gainNode)
       gainNode.connect(ctx.destination)
-
       oscillator.type = 'sine'
       oscillator.frequency.setValueAtTime(880, ctx.currentTime)
       oscillator.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.12)
-
       gainNode.gain.setValueAtTime(0.35, ctx.currentTime)
       gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18)
-
       oscillator.start(ctx.currentTime)
       oscillator.stop(ctx.currentTime + 0.18)
     } catch {
-      // Web Audio недоступен — молча игнорируем
+      // молча игнорируем
     }
   }, [])
   const [cameraError, setCameraError] = useState('')
@@ -293,7 +299,11 @@ function GameDialog({ mode, onClose, onReward }) {
     setSavingResult(true)
     setSaveError('')
     try {
-      await onReward(won ? 100 : 50, won ? 'win' : 'loss')
+      await onSaveResult({
+        exerciseTitle: exercise.title,
+        outcome: won ? 'win' : 'loss',
+        xpEarned: won ? 100 : 50,
+      })
       setRewarded(true)
     } catch (error) {
       console.error('Firebase game result save failed:', error)
@@ -304,7 +314,7 @@ function GameDialog({ mode, onClose, onReward }) {
     } finally {
       setSavingResult(false)
     }
-  }, [rewarded, exercise.opponent, onReward, t])
+  }, [rewarded, exercise.opponent, exercise.title, onSaveResult, t])
 
   useEffect(() => {
     if (!isRecording) return undefined
@@ -318,7 +328,7 @@ function GameDialog({ mode, onClose, onReward }) {
       }
 
       const now = performance.now()
-      if (now - lastPoseAtRef.current >= 100) {
+      if (now - lastPoseAtRef.current >= 60) {
         const elapsed = Math.min((now - lastPoseAtRef.current) / 1000, 0.2)
         lastPoseAtRef.current = now
         const result = landmarker.detectForVideo(video, now)
@@ -340,7 +350,7 @@ function GameDialog({ mode, onClose, onReward }) {
               setRepetitions((current) => {
                 if (current === plankSeconds) return current
                 repetitionsRef.current = plankSeconds
-                playRepSound()
+                if (plankSeconds % 5 === 0 && plankSeconds > 0) playRepSound(plankSeconds)
                 return plankSeconds
               })
             }
@@ -349,18 +359,18 @@ function GameDialog({ mode, onClose, onReward }) {
           }
 
           if (exercise.id !== 'plank' && angle !== null) {
-            // EMA сглаживание: α=0.35 — быстрые скачки от тряски телефона отфильтруются
-            const alpha = 0.35
+            // EMA сглаживание: α=0.6 — быстро реагирует но убирает резкие скачки от тряски
+            const alpha = 0.6
             smoothedAngleRef.current = smoothedAngleRef.current === null
               ? angle
               : alpha * angle + (1 - alpha) * smoothedAngleRef.current
             const smoothed = smoothedAngleRef.current
 
             const thresholds = exercise.id === 'squats'
-              ? { down: 110, up: 155 }
+              ? { down: 115, up: 150 }
               : exercise.id === 'abs'
-                ? { down: 120, up: 155 }
-                : { down: 110, up: 155 }
+                ? { down: 125, up: 150 }
+                : { down: 115, up: 150 }
 
             if (smoothed <= thresholds.down) {
               movementPhaseRef.current = 'down'
@@ -368,13 +378,13 @@ function GameDialog({ mode, onClose, onReward }) {
             if (
               smoothed >= thresholds.up
               && movementPhaseRef.current === 'down'
-              && now - lastRepAtRef.current >= 1000
+              && now - lastRepAtRef.current >= 400
             ) {
               movementPhaseRef.current = 'up'
               lastRepAtRef.current = now
               setRepetitions((current) => {
                 repetitionsRef.current = current + 1
-                playRepSound()
+                playRepSound(current + 1)
                 return current + 1
               })
             }
@@ -507,7 +517,11 @@ function GameDialog({ mode, onClose, onReward }) {
 
       {/* Нижняя кнопка */}
       <div className="exercise-fs-bottom">
-        {!isRecording ? (
+        {rewarded ? (
+          <button className="exercise-fs-btn" type="button" onClick={onClose}>
+            {t('Закрыть')}
+          </button>
+        ) : !isRecording ? (
           <button
             className="exercise-fs-btn"
             type="button"
@@ -518,9 +532,7 @@ function GameDialog({ mode, onClose, onReward }) {
               ? t('Загрузка...')
               : !cameraReady
                 ? t('Включение камеры...')
-                : rewarded
-                  ? t('Начать заново')
-                  : t('Начать')}
+                : t('Начать')}
           </button>
         ) : (
           <button className="exercise-fs-btn stop" type="button" onClick={finishRecording}>
@@ -562,32 +574,71 @@ function Leaders({ players, loading, error }) {
   )
 }
 
-function RecentMatches() {
+function RecentMatches({ uid }) {
   const { t } = useLanguage()
+  const [matches, setMatches] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [selectedMatch, setSelectedMatch] = useState(null)
-  const matches = [
-    { result: 'Победа', opponent: 'ShadowKing', exp: '+50 EXP', time: '2 мин назад', win: true },
-    { result: 'Поражение', opponent: 'ProGamer', exp: '+10 EXP', time: '5 мин назад', win: false },
-    { result: 'Победа', opponent: 'Dreamer', exp: '+50 EXP', time: '10 мин назад', win: true },
-  ]
-  const visibleMatches = showAll ? [...matches, ...extraMatches] : matches
+
+  useEffect(() => {
+    return subscribeToRecentMatches(uid, (data) => {
+      setMatches(data)
+      setLoading(false)
+      setLoadError(false)
+    }, (error) => {
+      console.error('Firestore matches subscription failed:', error)
+      setLoadError(true)
+      setLoading(false)
+    })
+  }, [uid])
+
+  const visibleMatches = showAll ? matches : matches.slice(0, 5)
+
+  const formatTime = (createdAt) => {
+    if (!createdAt?.toDate) return ''
+    return createdAt.toDate().toLocaleString(undefined, {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
 
   return (
     <section className="panel matches-panel">
       <div className="panel-heading">
         <h2><Swords /> {t('Последние матчи')}</h2>
-        <button type="button" onClick={() => setShowAll((current) => !current)}>
-          {t(showAll ? 'Скрыть' : 'Все')} <ChevronRight />
-        </button>
+        {matches.length > 5 && (
+          <button type="button" onClick={() => setShowAll((c) => !c)}>
+            {t(showAll ? 'Скрыть' : 'Все')} <ChevronRight />
+          </button>
+        )}
       </div>
-      {visibleMatches.map((match) => (
-        <button className="match" type="button" key={`${match.opponent}-${match.time}`} onClick={() => setSelectedMatch(match)}>
-          <span className={match.win ? 'match-win' : 'match-loss'}>{t(match.result)}</span>
+      {loading && <p className="empty-state">{t('Загрузка...')}</p>}
+      {!loading && loadError && (
+        <p className="empty-state" role="alert">
+          {t('Не удалось загрузить историю матчей. Проверьте правила Firestore.')}
+        </p>
+      )}
+      {!loading && !loadError && matches.length === 0 && (
+        <p className="empty-state">{t('Матчей пока нет. Начни тренировку!')}</p>
+      )}
+      {!loadError && visibleMatches.map((match) => (
+        <button
+          className="match"
+          type="button"
+          key={match.id}
+          onClick={() => setSelectedMatch(match)}
+        >
+          <span className={match.outcome === 'win' ? 'match-win' : 'match-loss'}>
+            {match.outcome === 'win' ? t('Победа') : t('Поражение')}
+          </span>
           <Avatar small />
-          <span>{t('vs')} <b>{match.opponent}</b></span>
-          <strong>{match.exp}</strong>
-          <small>{t(match.time)}</small>
+          <span><b>{match.exerciseTitle}</b></span>
+          <strong>+{match.xpEarned} XP</strong>
+          <small>{formatTime(match.createdAt)}</small>
           <ChevronRight />
         </button>
       ))}
@@ -598,8 +649,10 @@ function RecentMatches() {
           <section className="game-dialog" role="dialog" aria-modal="true" aria-labelledby="match-title">
             <button className="game-close" type="button" onClick={() => setSelectedMatch(null)} aria-label={t('Закрыть результат')}>×</button>
             <span className="game-eyebrow">{t('ИСТОРИЯ СОСТЯЗАНИЙ')}</span>
-            <h2 id="match-title">{t('{result} против {opponent}').replace('{result}', t(selectedMatch.result)).replace('{opponent}', selectedMatch.opponent)}</h2>
-            <p>{t('{time} · награда: {exp}').replace('{time}', t(selectedMatch.time)).replace('{exp}', selectedMatch.exp)}</p>
+            <h2 id="match-title">
+              {selectedMatch.outcome === 'win' ? t('Победа') : t('Поражение')} — {selectedMatch.exerciseTitle}
+            </h2>
+            <p>{formatTime(selectedMatch.createdAt)} · +{selectedMatch.xpEarned} XP</p>
             <button className="game-form-button" type="button" onClick={() => setSelectedMatch(null)}>{t('Понятно')}</button>
           </section>
         </div>
@@ -712,6 +765,11 @@ function Home() {
     return recordPlayerReward(user.uid, amount, outcome)
   }, [user])
 
+  const savePlayerMatch = useCallback(async (match) => {
+    await ensurePlayerProfile(user)
+    return recordMatch(user.uid, match)
+  }, [user])
+
   const startCompetition = () => {
     const modeId = selectedMode || modes[0]?.id
     if (!modeId) return
@@ -741,7 +799,7 @@ function Home() {
             ))}
           </div>
         </section>
-        <div className="lower-grid"><RecentMatches /><Achievements /></div>
+        <div className="lower-grid"><RecentMatches uid={user.uid} /><Achievements /></div>
       </div>
       <aside className="dashboard-side">
         <Leaders players={players} loading={playersLoading} error={playersError || Boolean(playerSyncError)} />
@@ -751,7 +809,7 @@ function Home() {
         <GameDialog
           mode={modes.find((mode) => mode.id === gameMode)}
           onClose={() => setGameMode('')}
-          onReward={rewardPlayer}
+          onSaveResult={savePlayerMatch}
         />
       )}
     </div>

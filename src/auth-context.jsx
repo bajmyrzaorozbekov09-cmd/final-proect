@@ -98,6 +98,21 @@ export function AuthProvider({ children }) {
     })
   }, [])
 
+  const updatePhotoURL = useCallback(async (photoURL) => {
+    await persistenceReady
+    const currentUser = auth.currentUser
+    if (!currentUser) throw new Error('Cannot update profile without a signed-in user.')
+
+    await updateFirebaseProfile(currentUser, { photoURL })
+    setUser({
+      uid: currentUser.uid,
+      displayName: currentUser.displayName,
+      email: currentUser.email,
+      photoURL: currentUser.photoURL,
+    })
+    await ensurePlayerProfile(currentUser)
+  }, [])
+
   const logOut = useCallback(() => signOut(auth), [])
   const resetPassword = useCallback(async (email) => {
     await persistenceReady
@@ -116,7 +131,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, playerSyncError, isAdmin, signIn, register, updateDisplayName, resetPassword, confirmResetPassword, verifyResetCode, logOut }}>
+    <AuthContext.Provider value={{ user, loading, authError, playerSyncError, isAdmin, signIn, register, updateDisplayName, updatePhotoURL, resetPassword, confirmResetPassword, verifyResetCode, logOut }}>
       {children}
     </AuthContext.Provider>
   )

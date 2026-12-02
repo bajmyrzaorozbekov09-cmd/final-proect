@@ -53,6 +53,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /matches/{matchId} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.outcome in ['win', 'loss']
+        && request.resource.data.xpEarned is int
+        && request.resource.data.xpEarned >= 1
+        && request.resource.data.xpEarned <= 100
+        && request.resource.data.exerciseTitle is string;
+      allow update, delete: if false;
+    }
+
     match /adminAudit/{entryId} {
       allow read, write: if false;
     }

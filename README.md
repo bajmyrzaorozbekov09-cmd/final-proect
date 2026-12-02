@@ -3,8 +3,9 @@
 ## Подключение Firebase
 
 Firebase SDK инициализируется при запуске приложения в `src/firebase.js`.
-Экспортируются `auth` (Firebase Authentication), `db` (Cloud Firestore) и
-`analyticsPromise` (Google Analytics, если браузер его поддерживает).
+Экспортируются `auth` (Firebase Authentication), `db` (Cloud Firestore),
+`storage` (Firebase Storage для фото профиля) и `analyticsPromise` (Google
+Analytics, если браузер его поддерживает).
 
 Вход и регистрация используют Firebase Authentication по email и паролю.
 Для сохранения сессии между перезапусками включена `browserLocalPersistence`:
@@ -18,13 +19,18 @@ Firebase Auth хранит и обновляет учётные данные л�
 разрешёнными доменами и API. Не помещайте секреты сервисного аккаунта или
 Admin SDK в клиентское приложение.
 
+Для фото профиля включите Firebase Storage и опубликуйте правила из
+`storage.rules` командой `firebase deploy --only storage --project final-d5125`.
+Пользователь может загружать только своё изображение размером до 5 МБ;
+перед отправкой оно уменьшается до 512 пикселей и сжимается в WebP.
+
 ### Тестовый рейтинг без изменения рабочей базы
 
 Для локального тестирования установите Java 21+ и Firebase CLI. В первом
-терминале запустите Auth, Firestore и Functions Emulators:
+терминале запустите Auth, Firestore, Storage и Functions Emulators:
 
 ```powershell
-firebase emulators:start --only auth,firestore,functions --project demo-nexus-battle
+firebase emulators:start --only auth,firestore,storage,functions --project demo-nexus-battle
 ```
 
 Во втором терминале включите эмуляторы для сайта и добавьте три тестовых

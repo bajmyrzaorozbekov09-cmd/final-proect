@@ -726,6 +726,14 @@
 }
 .profile-page-card > .avatar { width: 68px; height: 68px; flex: 0 0 auto; }
 .profile-page-info { flex: 1; min-width: 0; }
+.profile-photo-input { display: none; }
+.profile-photo-button { width: fit-content; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
+.profile-photo-button:disabled { opacity: .6; cursor: wait; }
+.profile-photo-url-button { margin: 8px 0 0 6px; }
+.profile-photo-url-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.profile-photo-url-form label { width: 100%; color: var(--theme-muted); font-size: 11px; }
+.profile-photo-url-form input { width: min(320px, 100%); height: 32px; padding: 0 8px; border: 1px solid var(--theme-line); border-radius: 4px; color: var(--theme-text); background: var(--theme-control); }
+.profile-photo-url-form input:focus { border-color: var(--theme-accent); outline: 2px solid color-mix(in srgb, var(--theme-accent) 20%, transparent); }
 .profile-name-line { display: flex; align-items: center; gap: 8px; }
 .profile-name-line h2 { margin: 0; font-size: 20px; color: var(--theme-text); }
 .profile-page-info p, .profile-xp-block span { margin: 5px 0 0; color: var(--theme-muted); font-size: 11px; }

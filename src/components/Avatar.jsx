@@ -4,7 +4,7 @@ function Avatar({ color = 'violet', small = false, photoURL, name }) {
   return (
     <div className={`avatar ${color} ${small ? 'small' : ''}`}>
       {photoURL
-        ? <img className="avatar-photo" src={photoURL} alt={name || ''} />
+        ? <img className="avatar-photo" src={photoURL} alt={name || ''} loading="lazy" decoding="async" />
         : initials
           ? <span className="avatar-initials">{initials}</span>
           : <span />}
