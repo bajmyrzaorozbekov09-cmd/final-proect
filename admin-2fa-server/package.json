@@ -1,0 +1,11 @@
+{
+  "name": "nexus-admin-2fa-server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
