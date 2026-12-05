@@ -104,7 +104,8 @@ async function sendTelegram(text) {
 
 async function writeAdminSession(idToken, authTime) {
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString()
-  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/adminSessions/${ADMIN_UID}`
+  // Отдельный документ на каждый вход (UID + auth_time), чтобы входы не сбрасывали друг друга.
+  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/adminSessions/${ADMIN_UID}_${authTime}`
   const response = await fetch(url, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
