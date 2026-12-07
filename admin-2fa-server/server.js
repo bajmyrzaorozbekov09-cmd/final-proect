@@ -188,9 +188,25 @@ async function handleVerifyCode(request) {
   return { ok: true, expiresAt }
 }
 
+const escapeHtml = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+let lastReportAt = 0
+
+// Отчёт из админ-панели: отправляется только в чат администратора.
+async function handleSendReport(request) {
+  await requireAdmin(request)
+  const { text } = await readJson(request)
+  if (typeof text !== 'string' || !text.trim() || text.length > 3500) throw new HttpError(400, 'Некорректный текст отчёта.')
+  const now = Date.now()
+  if (now - lastReportAt < 30_000) throw new HttpError(429, 'Отчёт можно отправлять не чаще раза в 30 секунд.')
+  lastReportAt = now
+  await sendTelegram(escapeHtml(text.trim()))
+  return { ok: true }
+}
+
 const routes = {
   'POST /send-code': handleSendCode,
   'POST /verify-code': handleVerifyCode,
+  'POST /send-report': handleSendReport,
 }
 
 createServer(async (request, response) => {
