@@ -11,10 +11,12 @@ import {
   updateProfile as updateFirebaseProfile,
   verifyPasswordResetCode,
 } from 'firebase/auth'
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { auth } from './firebase'
 import { AuthContext, useAuth } from './auth-context.js'
 import { ensurePlayerProfile } from './player-data'
+import { isAdminUser } from './admin-config'
+import { checkAdminSession, verifyAdminCode } from './admin-api'
 
 const persistenceReady = setPersistence(auth, browserLocalPersistence)
 
@@ -24,6 +26,7 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(null)
   const [playerSyncError, setPlayerSyncError] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [adminVerified, setAdminVerified] = useState(false)
   useEffect(() => {
     let active = true
     let unsubscribe
@@ -37,19 +40,24 @@ export function AuthProvider({ children }) {
             setUser(nextUser)
             setPlayerSyncError(null)
             setIsAdmin(false)
+            setAdminVerified(false)
             if (nextUser) {
-              try {
-                const token = await nextUser.getIdTokenResult()
-                if (active && auth.currentUser?.uid === nextUser.uid) {
-                  setIsAdmin(token.claims.admin === true)
+              const adminUser = isAdminUser(nextUser)
+              setIsAdmin(adminUser)
+              if (adminUser) {
+                // Проверяем, подтверждён ли этот вход кодом из Telegram.
+                try {
+                  const verified = await checkAdminSession()
+                  if (active && auth.currentUser?.uid === nextUser.uid) setAdminVerified(verified)
+                } catch (error) {
+                  console.error('Admin session check failed:', error)
                 }
-              } catch (error) {
-                console.error('Firebase admin role check failed:', error)
+              } else {
+                ensurePlayerProfile(nextUser).catch((error) => {
+                  console.error('Firestore player profile sync failed:', error)
+                  setPlayerSyncError(error)
+                })
               }
-              ensurePlayerProfile(nextUser).catch((error) => {
-                console.error('Firestore player profile sync failed:', error)
-                setPlayerSyncError(error)
-              })
             }
             if (active) setLoading(false)
           },
@@ -78,6 +86,26 @@ export function AuthProvider({ children }) {
     return signInWithEmailAndPassword(auth, email, password)
   }, [])
 
+  const signInAsAdmin = useCallback(async (email, password) => {
+    await persistenceReady
+    const credential = await signInWithEmailAndPassword(auth, email, password)
+    if (!isAdminUser(credential.user)) {
+      await signOut(auth)
+      const error = new Error('This account is not an administrator.')
+      error.code = 'admin/not-admin'
+      throw error
+    }
+    setUser(credential.user)
+    setIsAdmin(true)
+    setAdminVerified(false)
+    return credential
+  }, [])
+
+  const confirmAdminCode = useCallback(async (code) => {
+    await verifyAdminCode(code)
+    setAdminVerified(true)
+  }, [])
+
   const register = useCallback(async (email, password) => {
     await persistenceReady
     return createUserWithEmailAndPassword(auth, email, password)
@@ -89,7 +117,7 @@ export function AuthProvider({ children }) {
     if (!currentUser) throw new Error('Cannot update profile without a signed-in user.')
 
     await updateFirebaseProfile(currentUser, { displayName })
-    await ensurePlayerProfile(currentUser)
+    await ensurePlayerProfile(currentUser, { renamed: true })
     setUser({
       uid: currentUser.uid,
       displayName: currentUser.displayName,
@@ -131,22 +159,28 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, playerSyncError, isAdmin, signIn, register, updateDisplayName, updatePhotoURL, resetPassword, confirmResetPassword, verifyResetCode, logOut }}>
+    <AuthContext.Provider value={{ user, loading, authError, playerSyncError, isAdmin, adminVerified, signIn, signInAsAdmin, confirmAdminCode, register, updateDisplayName, updatePhotoURL, resetPassword, confirmResetPassword, verifyResetCode, logOut }}>
       {children}
     </AuthContext.Provider>
   )
 }
 
 export function RequireAdmin() {
-  const { isAdmin, loading } = useAuth()
+  const { isAdmin, adminVerified, loading } = useAuth()
 
   if (loading) return <div className="auth-loading" role="status">Загрузка...</div>
-  if (!isAdmin) return <div className="auth-loading" role="alert">Доступ запрещён. Нужна роль администратора Firebase.</div>
+  if (!isAdmin || !adminVerified) return <Navigate to="/admin-login" replace />
   return <Outlet />
 }
 
 export function RequireAuth() {
   const { user, loading, authError } = useAuth()
+  const location = useLocation()
+  // Ссылка-приглашение на дуэль должна сработать и после входа в аккаунт.
+  const pendingDuel = new URLSearchParams(location.search).get('duel')
+  useEffect(() => {
+    if (!user && pendingDuel) sessionStorage.setItem('nexus-pending-duel', pendingDuel)
+  }, [user, pendingDuel])
 
   if (loading) return <div className="auth-loading" role="status">Загрузка...</div>
   if (authError) return <div className="auth-loading" role="alert">Не удалось проверить сессию. Обновите страницу.</div>

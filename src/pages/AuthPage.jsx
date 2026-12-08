@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth-context.js'
 import { useLanguage } from '../useLanguage'
+import { INVITE_REF_KEY } from '../social-data'
 
 const authErrorMessages = {
   'auth/email-already-in-use': 'Этот email уже зарегистрирован.',
@@ -142,6 +143,9 @@ function AuthPage() {
               ? 'Создай аккаунт, чтобы сохранять свой прогресс.'
               : 'Войди, чтобы продолжить игру и сохранить свой прогресс.')}
         </p>
+        {!resetMode && !resetCode && !resetComplete && localStorage.getItem(INVITE_REF_KEY) && (
+          <p className="auth-invite-note" role="status">{t('Тебя пригласил друг! После регистрации ему придёт твоя заявка в друзья.')}</p>
+        )}
         <form className="auth-form" onSubmit={resetComplete ? (event) => event.preventDefault() : resetCode ? handleConfirmReset : resetMode ? handlePasswordReset : handleSubmit}>
           {!resetCode && !resetComplete && (
             <>
@@ -236,6 +240,7 @@ function AuthPage() {
               <Link to={isRegister ? '/login' : '/register'}>
                 {t(isRegister ? 'Войти' : 'Зарегистрироваться')}
               </Link>
+              {!isRegister && <> · <Link to="/admin-login">{t('Вход администратора')}</Link></>}
             </>
           )}
         </p>

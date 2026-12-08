@@ -80,6 +80,25 @@ firebase deploy --only functions,firestore:rules --project final-d5125
 `$env:GCLOUD_PROJECT='demo-nexus-battle'` и
 `$env:FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099'`.
 
+Для входа по адресу `/admin-login` укажите `ADMIN_LOGIN` и `ADMIN_PASSWORD`
+в корневом `.env` при локальном запуске эмуляторов. Значения проверяются
+только Cloud Function и не попадают в клиентскую сборку. Для production
+сохраните значения из корневого `.env` в Firebase Secret Manager и разверните
+функции:
+
+```powershell
+npm --prefix functions run set-admin-secrets
+firebase deploy --only functions --project final-d5125
+```
+
+Перед запуском установите Firebase CLI, выполните `firebase login` и убедитесь,
+что у аккаунта есть права на Secret Manager в проекте `final-d5125`. Скрипт
+передаёт значения CLI через временные файлы, не выводит их и удаляет файлы
+после завершения. Не добавляйте `.env` в репозиторий.
+
+Этот вход выдаёт отдельную Firebase-сессию администратора; обычный вход
+игрока и ручное назначение Custom Claim остаются доступны.
+
 ### Публикация сайта
 
 Соберите приложение и опубликуйте папку `dist` через Firebase Hosting:
@@ -170,6 +189,7 @@ firebase deploy --only hosting --project final-d5125
   Страница          Маршрут (пример)     Назначение
   ----------------- -------------------- -----------------------------
   Вход              `/login`             Авторизация
+  Вход администратора `/admin-login`     Вход по серверным секретам
   Регистрация       `/register`          Создание аккаунта
   Главная           `/`                  Личный игровой кабинет
   Поиск соперника   `/matchmaking`       Очередь подбора игрока

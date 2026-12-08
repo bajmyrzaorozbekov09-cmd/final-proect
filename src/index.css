@@ -1,7 +1,7 @@
 :root {
   font-family: 'Segoe UI', Inter, system-ui, sans-serif;
-  color: #f5eee4;
-  background: #17100a;
+  color: var(--theme-text);
+  background: var(--theme-backdrop);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -12,7 +12,7 @@
 
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 html { overflow-x: hidden; }
-body { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #17100a; }
+body { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; color: var(--theme-text); background: var(--theme-backdrop); }
 
 button, input { font: inherit; }
 button { cursor: pointer; }

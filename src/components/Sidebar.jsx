@@ -1,21 +1,23 @@
 import {
   Crown,
-  Shield,
   Home,
   Moon,
   Settings,
   Star,
   Sun,
+  Swords,
+  ListChecks,
   Trophy,
   UserRound,
   UsersRound,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { useAuth } from '../auth-context.js'
 import { useLanguage } from '../useLanguage'
 
 const navItems = [
   { label: 'Главная', icon: Home, to: '/', end: true },
+  { label: 'Дуэль', icon: Swords, to: '/duel' },
+  { label: 'Тренировки', icon: ListChecks, to: '/workouts' },
   { label: 'Рейтинг', icon: Trophy, to: '/rating' },
   { label: 'Профиль', icon: UserRound, to: '/profile' },
   { label: 'Достижения', icon: Star, to: '/achievements' },
@@ -25,7 +27,6 @@ const navItems = [
 
 function Sidebar({ onNavigate, lightTheme, onThemeToggle }) {
   const { t } = useLanguage()
-  const { isAdmin } = useAuth()
 
   return (
     <aside className="sidebar">
@@ -46,16 +47,6 @@ function Sidebar({ onNavigate, lightTheme, onThemeToggle }) {
             <span>{t(label)}</span>
           </NavLink>
         ))}
-        {isAdmin && (
-          <NavLink
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            to="/admin"
-            onClick={onNavigate}
-          >
-            <Shield size={19} />
-            <span>{t('Админ-панель')}</span>
-          </NavLink>
-        )}
       </nav>
       <div className="sidebar-promo">
         <Crown className="promo-crown" />

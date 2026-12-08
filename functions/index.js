@@ -1,13 +1,75 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { defineSecret } from 'firebase-functions/params'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
+
+const localEnvPath = fileURLToPath(new URL('../.env', import.meta.url))
+if (process.env.FUNCTIONS_EMULATOR === 'true' && existsSync(localEnvPath)) {
+  process.loadEnvFile(localEnvPath)
+}
 
 initializeApp()
 
 const auth = getAuth()
 const db = getFirestore()
 const validModeIds = new Set(['pushups', 'squats', 'abs', 'plank'])
+const adminLoginSecret = defineSecret('ADMIN_LOGIN')
+const adminPasswordSecret = defineSecret('ADMIN_PASSWORD')
+const adminUid = 'nexus-battle-configured-admin'
+const adminLoginWindowMs = 15 * 60 * 1000
+const adminLoginAttemptLimit = 5
+
+function securelyMatches(value, expected) {
+  const valueHash = createHash('sha256').update(value).digest()
+  const expectedHash = createHash('sha256').update(expected).digest()
+  return timingSafeEqual(valueHash, expectedHash)
+}
+
+async function reserveAdminLoginAttempt(ipAddress) {
+  const key = createHash('sha256').update(ipAddress || 'unknown').digest('hex')
+  const attemptRef = db.collection('adminLoginAttempts').doc(key)
+  const now = Date.now()
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(attemptRef)
+    const record = snapshot.data()
+    const inWindow = snapshot.exists
+      && Number.isFinite(record?.windowStartedAt)
+      && now - record.windowStartedAt < adminLoginWindowMs
+    const attempts = inWindow && Number.isInteger(record?.attempts) ? record.attempts : 0
+
+    if (attempts >= adminLoginAttemptLimit) {
+      throw new HttpsError('resource-exhausted', 'Too many admin login attempts.')
+    }
+
+    transaction.set(attemptRef, {
+      attempts: attempts + 1,
+      windowStartedAt: inWindow ? record.windowStartedAt : now,
+    })
+  })
+
+  return attemptRef
+}
+
+async function getOrCreateAdminUser() {
+  try {
+    return await auth.getUser(adminUid)
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') throw error
+  }
+
+  try {
+    return await auth.createUser({ uid: adminUid, displayName: 'NEXUS Admin' })
+  } catch (error) {
+    if (error.code !== 'auth/uid-already-exists') throw error
+    return auth.getUser(adminUid)
+  }
+}
 
 function requireAdmin(request) {
   if (!request.auth) {
@@ -46,6 +108,48 @@ async function writeAudit(batch, adminUid, action, target, details) {
     createdAt: FieldValue.serverTimestamp(),
   })
 }
+
+export const adminLogin = onCall({
+  secrets: [adminLoginSecret, adminPasswordSecret],
+}, async (request) => {
+  const configuredLogin = adminLoginSecret.value().trim().toLowerCase()
+  const configuredPassword = adminPasswordSecret.value()
+  if (!configuredLogin || !configuredPassword) {
+    throw new HttpsError('failed-precondition', 'Admin credentials are not configured.')
+  }
+
+  const email = request.data?.email
+  const password = request.data?.password
+  if (
+    typeof email !== 'string'
+    || email.trim().length === 0
+    || email.length > 254
+    || typeof password !== 'string'
+    || password.length === 0
+    || password.length > 1024
+  ) {
+    throw new HttpsError('invalid-argument', 'Email or password is invalid.')
+  }
+
+  const attemptRef = await reserveAdminLoginAttempt(request.rawRequest.ip)
+  if (!securelyMatches(email.trim().toLowerCase(), configuredLogin)
+    || !securelyMatches(password, configuredPassword)) {
+    throw new HttpsError('unauthenticated', 'Invalid admin credentials.')
+  }
+
+  const user = await getOrCreateAdminUser()
+  if (user.customClaims?.admin !== true || user.customClaims?.envAdmin !== true) {
+    await auth.setCustomUserClaims(user.uid, {
+      ...user.customClaims,
+      admin: true,
+      envAdmin: true,
+    })
+  }
+
+  const token = await auth.createCustomToken(user.uid)
+  await attemptRef.delete()
+  return { token }
+})
 
 export const adminGetDashboard = onCall(async (request) => {
   requireAdmin(request)

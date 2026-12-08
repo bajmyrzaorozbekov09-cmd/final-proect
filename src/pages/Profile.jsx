@@ -2,14 +2,19 @@ import { useEffect, useState } from 'react'
 import { Pencil, ShieldCheck, Swords, Trophy } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import PageHeader from '../components/PageHeader'
+import { DuelHistory, ProgressChart, StreakRewards } from '../components/ProfileExtras'
 import { useAuth } from '../auth-context.js'
+import { defaultExerciseModes, subscribeToExerciseModes } from '../exercise-modes'
 import {
+  getDailyProgress,
   getPlayerLevel,
   getVisibleLeaderboard,
   subscribeToLeaderboard,
   subscribeToPlayerProfile,
 } from '../player-data'
 import { useLanguage } from '../useLanguage'
+import { isNameAllowed } from '../name-filter'
+import { useToday } from '../useToday'
 
 function Profile() {
   const { t } = useLanguage()
@@ -27,9 +32,15 @@ function Profile() {
   const [photoURLDraft, setPhotoURLDraft] = useState(user.photoURL || '')
   const [savingPhotoURL, setSavingPhotoURL] = useState(false)
   const [editingPhotoURL, setEditingPhotoURL] = useState(false)
+  const [modes, setModes] = useState(defaultExerciseModes)
+  const { todayKey } = useToday()
+
+  useEffect(() => subscribeToExerciseModes(setModes, (error) => {
+    console.error('Firestore exercise modes subscription failed:', error)
+  }), [])
 
   useEffect(() => {
-    setPhotoURLDraft(user.photoURL || '')
+    Promise.resolve().then(() => setPhotoURLDraft(user.photoURL || ''))
   }, [user.photoURL])
 
   useEffect(() => subscribeToPlayerProfile(user.uid, setProfile, (error) => {
@@ -43,8 +54,10 @@ function Profile() {
     setPlayers(getVisibleLeaderboard([]))
   }), [])
 
-  const xp = profile?.xp ?? 0
-  const currentLevelXp = xp % 1500
+  const level = getPlayerLevel(profile)
+  const daily = getDailyProgress(profile, todayKey, modes.map((mode) => mode.id))
+  const dailyDoneCount = daily.required.length - daily.remaining.length
+  const dailyShare = daily.completed ? 1 : daily.required.length ? dailyDoneCount / daily.required.length : 0
   const wins = profile?.wins ?? 0
   const losses = profile?.losses ?? 0
   const matches = wins + losses
@@ -56,6 +69,10 @@ function Profile() {
     event.preventDefault()
     const newName = draftName.trim()
     if (!newName) return
+    if (!isNameAllowed(newName)) {
+      setSaveError(t('Такое имя нельзя использовать. Выберите другое.'))
+      return
+    }
 
     setSaving(true)
     setSaveError('')
@@ -104,7 +121,7 @@ function Profile() {
     <section className="content-page">
       <PageHeader eyebrow={t('ТВОЯ ИГРОВАЯ КАРТОЧКА')} title={t('Профиль')} description={t('Посмотри прогресс и настрой отображаемое имя.')} />
       <section className="profile-page-card">
-        <Avatar photoURL={user.photoURL} name={name} />
+        <Avatar photoURL={user.photoURL} name={name} level={level} />
         <div className="profile-page-info">
           {editing ? (
             <form className="profile-edit-form" onSubmit={saveName}>
@@ -131,7 +148,7 @@ function Profile() {
                   <Pencil size={16} />
                 </button>
               </div>
-              <p>{t('Уровень {level}').replace('{level}', getPlayerLevel(xp))}</p>
+              <p>{t('Уровень {level}').replace('{level}', level)}</p>
               {saved && <span className="saved-note" role="status">{t('Имя профиля сохранено')}</span>}
             </>
           )}
@@ -184,9 +201,15 @@ function Profile() {
           {playerSyncError && <p className="auth-error" role="alert">{t('Не удалось сохранить профиль в Firebase. Проверьте правила Firestore.')}</p>}
         </div>
         <div className="profile-xp-block">
-          <strong>{currentLevelXp} / 1500 XP</strong>
-          <div className="progress"><i style={{ width: `${(currentLevelXp / 1500) * 100}%` }} /></div>
-          <span>{t('До следующего уровня')}</span>
+          <strong>
+            {daily.completed
+              ? t('Задание дня выполнено')
+              : t('Задание дня: {done} / {total}').replace('{done}', dailyDoneCount).replace('{total}', daily.required.length)}
+          </strong>
+          <div className="progress"><i style={{ width: `${dailyShare * 100}%` }} /></div>
+          <span>{t(daily.completed
+            ? 'Новое задание — завтра'
+            : 'Победи во всех упражнениях сегодня — получи +1 уровень')}</span>
         </div>
       </section>
       <div className="page-stats">
@@ -198,6 +221,9 @@ function Profile() {
         <h2>{t('Игровая статистика')}</h2>
         <p>{t('Сыграно матчей:')} {matches}. {t('Доля побед:')} {winRate}%.</p>
       </section>
+      <ProgressChart uid={user.uid} />
+      <StreakRewards uid={user.uid} profile={profile} todayKey={todayKey} />
+      <DuelHistory uid={user.uid} modes={modes} />
     </section>
   )
 }

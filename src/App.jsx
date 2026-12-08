@@ -3,6 +3,9 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { useLanguage } from './useLanguage'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
+import GlobalAlerts from './components/GlobalAlerts'
+
+const cardSelector = '.hero-panel, .profile-card, .mode-card, .panel, .reward-panel, .page-panel, .page-stat, .profile-page-card, .achievement-overview, .achievement-card, .achievement, .auth-card, .topbar-popover, .admin-mode, .sidebar-promo'
 
 function App() {
   const [mobileMenu, setMobileMenu] = useState(false)
@@ -30,8 +33,52 @@ function App() {
   }, [mobileMenu, closeMobileMenu])
 
   useEffect(() => {
-    window.scrollTo(0, 0)
+    document.querySelector('.main-content')?.scrollTo(0, 0)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (location.pathname === '/') return undefined
+
+    const mainArea = document.querySelector('.main-area')
+    if (!mainArea || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return undefined
+    }
+
+    const revealSelector = `${cardSelector}, .section-heading, .modes-grid, .content-page-header, .page-stats, .achievement-cards, .profile-summary, .friend-list, .settings-panel`
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('is-revealed')
+        revealObserver.unobserve(entry.target)
+      })
+    }, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' })
+
+    const observeElements = (node) => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return
+      if (node.matches(revealSelector) && !node.classList.contains('scroll-reveal')) {
+        node.classList.add('scroll-reveal')
+        revealObserver.observe(node)
+      }
+      node.querySelectorAll(revealSelector).forEach((element) => {
+        if (element.classList.contains('scroll-reveal')) return
+        element.classList.add('scroll-reveal')
+        revealObserver.observe(element)
+      })
+    }
+
+    observeElements(mainArea)
+    const mutationObserver = new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach(observeElements))
+    })
+    mutationObserver.observe(mainArea, { childList: true, subtree: true })
+
+    return () => {
+      mutationObserver.disconnect()
+      revealObserver.disconnect()
+    }
+  }, [location.pathname])
+
+  // Карточки при наведении только приподнимаются (без наклона за курсором) — см. App.css.
 
   useEffect(() => {
     const theme = lightTheme ? 'light' : 'dark'
@@ -52,7 +99,10 @@ function App() {
       </div>
       <main className="main-area">
         <TopBar />
-        <Outlet />
+        <div className="main-content">
+          <GlobalAlerts />
+          <Outlet />
+        </div>
       </main>
     </div>
   )

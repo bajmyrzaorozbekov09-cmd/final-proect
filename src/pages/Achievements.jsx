@@ -1,20 +1,23 @@
-import { useState } from 'react'
-import { Award, Crown, Flame, Gamepad2, ShieldCheck, Star, Trophy, Zap } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Award, Star } from 'lucide-react'
 import PageHeader from '../components/PageHeader'
 import { useLanguage } from '../useLanguage'
+import { useAuth } from '../auth-context.js'
+import { subscribeToPlayerProfile } from '../player-data'
+import { computeAchievements } from '../achievements'
 
-const achievements = [
-  { title: 'Победитель', description: 'Выиграй 10 матчей', progress: 10, goal: 10, icon: Trophy, color: 'gold' },
-  { title: 'Скорость', description: 'Заверши 5 раундов Speed Typing', progress: 3, goal: 5, icon: Zap, color: 'pink' },
-  { title: 'Легенда', description: 'Достигни 10 уровня', progress: 1, goal: 1, icon: Crown, color: 'blue' },
-  { title: 'На высоте', description: 'Выиграй 3 матча подряд', progress: 2, goal: 3, icon: Flame, color: 'gold' },
-  { title: 'Защитник', description: 'Сыграй 20 матчей', progress: 20, goal: 20, icon: ShieldCheck, color: 'blue' },
-  { title: 'Исследователь', description: 'Попробуй каждый режим', progress: 2, goal: 4, icon: Gamepad2, color: 'pink' },
-]
 
 function Achievements() {
   const { t } = useLanguage()
+  const { user } = useAuth()
   const [filter, setFilter] = useState('all')
+  const [profile, setProfile] = useState(null)
+
+  useEffect(() => subscribeToPlayerProfile(user.uid, setProfile, (error) => {
+    console.error('Firestore player profile subscription failed:', error)
+  }), [user.uid])
+
+  const achievements = computeAchievements(profile)
   const visibleAchievements = achievements.filter((achievement) => (
     filter === 'all' || (filter === 'earned' ? achievement.progress >= achievement.goal : achievement.progress < achievement.goal)
   ))
@@ -34,8 +37,8 @@ function Achievements() {
         ))}
       </div>
       <div className="achievement-cards">
-        {visibleAchievements.map(({ title, description, progress, goal, icon: Icon, color }) => (
-          <article className="achievement-card" key={title}>
+        {visibleAchievements.map(({ id, title, description, progress, goal, icon: Icon, color }) => (
+          <article className="achievement-card" key={id}>
             <div className={`achievement-icon ${color}`}><Icon /></div>
             <div className="achievement-card-copy"><h2>{t(title)}</h2><p>{t(description)}</p></div>
             <Star className={progress >= goal ? 'achievement-earned' : 'achievement-locked'} size={18} />
